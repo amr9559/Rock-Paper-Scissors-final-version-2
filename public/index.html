@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Online Rock-Paper-Scissors</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body class="bg-gray-100 flex flex-col items-center justify-center min-h-screen p-4">
+
+  <h1 class="text-3xl font-bold mb-6 text-center">Online Rock-Paper-Scissors</h1>
+
+  <!-- Home: Create/Join Room -->
+  <div id="home" class="flex flex-col items-center gap-4">
+    <input id="name" type="text" placeholder="Your Name" class="border p-2 rounded w-64">
+    <div class="flex gap-2">
+      <button id="createBtn" class="bg-blue-500 text-white px-4 py-2 rounded">Create Room</button>
+      <input id="roomIdInput" type="text" placeholder="Room Code" class="border p-2 rounded w-48">
+      <button id="joinBtn" class="bg-green-500 text-white px-4 py-2 rounded">Join Room</button>
+    </div>
+  </div>
+
+  <!-- Room -->
+  <div id="room" class="hidden flex flex-col items-center gap-4 w-full max-w-xl">
+    <h2 id="roomCode" class="text-xl font-bold text-center mt-4"></h2>
+    <div id="players" class="flex gap-4 mt-4 justify-center w-full"></div>
+    
+    <div id="moves" class="flex gap-2 mt-6 justify-center">
+      <button data-move="rock" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300">Rock</button>
+      <button data-move="paper" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300">Paper</button>
+      <button data-move="scissors" class="bg-gray-200 px-4 py-2 rounded hover:bg-gray-300">Scissors</button>
+    </div>
+
+    <div id="result" class="mt-6 text-center text-lg font-bold"></div>
+    <button id="resetBtn" class="hidden bg-yellow-500 text-white px-4 py-2 rounded mt-4 hover:bg-yellow-600">Play Again</button>
+  </div>
+
+  <script>
+    const socket = io("http://localhost:3000");
+
+    const homeDiv = document.getElementById("home");
+    const roomDiv = document.getElementById("room");
+    const nameInput = document.getElementById("name");
+    const roomIdInput = document.getElementById("roomIdInput");
+    const createBtn = document.getElementById("createBtn");
+    const joinBtn = document.getElementById("joinBtn");
+    const roomCode = document.getElementById("roomCode");
+    const playersDiv = document.getElementById("players");
+    const movesDiv = document.getElementById("moves");
+    const resultDiv = document.getElementById("result");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let player = null; // this client's player object
+    let roomId = "";
+
+    function cleanRoomId(rid) {
+      return rid.replace(/\s/g, "");
+    }
+
+    function translateMove(move) {
+      if (move === "rock") return "Rock";
+      if (move === "paper") return "Paper";
+      if (move === "scissors") return "Scissors";
+      return "Not yet selected";
+    }
+
+    createBtn.addEventListener("click", () => {
+      const name = nameInput.value.trim();
+      if (!name) return alert("Please enter your name");
+      socket.emit("room:create", { name });
+    });
+
+    joinBtn.addEventListener("click", () => {
+      const name = nameInput.value.trim();
+      const rid = cleanRoomId(roomIdInput.value);
+      if (!name || !rid) return alert("Please enter your name and room code");
+      socket.emit("room:join", { name, roomId: rid });
+    });
+
+    socket.on("room:created", (data) => {
+      player = data.player;
+      roomId = data.roomId;
+      enterRoom();
+    });
+
+    socket.on("room:joined", (data) => {
+      player = data.player;
+      roomId = data.roomId;
+      enterRoom();
+    });
+
+    socket.on("room:join_error", ({ message }) => alert(message));
+
+    // ← هنا التعديل على عرض النتائج
+    socket.on("room:update", (room) => {
+      roomCode.textContent = "Room Code: " + room.roomId;
+      playersDiv.innerHTML = "";
+
+      room.players.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "border p-2 rounded text-center flex flex-col items-center";
+        const nameLabel = (p.id === player.id) ? "You" : p.name;
+        div.innerHTML = `<p class="font-semibold">${nameLabel}</p><p>${translateMove(p.move)}</p>`;
+        playersDiv.appendChild(div);
+      });
+
+      if (room.status === "finished") {
+        if (room.result && room.result.winner) {
+          if (room.result.winner === "draw") {
+            resultDiv.textContent = "Draw!";
+          } else if (room.result.winner === player.id) {
+            resultDiv.textContent = "You Won!";
+          } else {
+            resultDiv.textContent = "You Lost!";
+          }
+        } else {
+          resultDiv.textContent = "";
+        }
+        resetBtn.classList.remove("hidden");
+        movesDiv.querySelectorAll("button").forEach(b => b.disabled = true);
+      } else {
+        resultDiv.textContent = "";
+        resetBtn.classList.add("hidden");
+        movesDiv.querySelectorAll("button").forEach(b => b.disabled = false);
+      }
+    });
+
+    movesDiv.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const move = btn.getAttribute("data-move");
+        socket.emit("room:move", { roomId, playerId: player.id, move });
+        btn.disabled = true;
+      });
+    });
+
+    resetBtn.addEventListener("click", () => {
+      socket.emit("room:reset", { roomId });
+    });
+
+    function enterRoom() {
+      homeDiv.classList.add("hidden");
+      roomDiv.classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
