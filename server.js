@@ -1,9 +1,3 @@
-// const connectDB = require('./config/db')
-// require('dotenv').config();
-// const express = require('express')
-// const app = express();
-// const port = process.env.PORT;
-
 require('dotenv').config();
 const http = require('http');
 const { Server } = require('socket.io');
@@ -28,3 +22,39 @@ const start = async () => {
     }
 }
 start();
+
+
+// Graceful Shutdown function
+const gracefulShutdown = async (signal) => {
+  try {
+    console.log(`\n⚠️ ${signal} received - starting graceful shutdown...`);
+
+    // Stop accepting new connections and wait for existing ones to finish
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((err) => {
+          if (err) return reject(err);
+          resolve();
+        });
+      });
+      console.log("✅ Server stopped accepting new connections.");
+    }
+
+    // Close MongoDB connection if open
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.connection.close();
+      console.log("✅ MongoDB connection closed.");
+    }
+
+    console.log("🛑 Graceful shutdown complete.");
+    process.exit(0);
+  } catch (err) {
+    console.error('❌ Error during shutdown:', err);
+    process.exit(1);
+  }
+};
+
+// -----------------------------
+// Termination signals
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));   // Ctrl+C
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM')); // Platform stop
