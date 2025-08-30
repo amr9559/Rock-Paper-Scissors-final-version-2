@@ -62,8 +62,14 @@ module.exports = (io) => {
 });
 
 
-    socket.on('room:move', async ({ roomId, playerId, move }) => {
+  socket.on('room:move', async ({ roomId, playerId, move }) => {
   const room = await Room.findOne({ roomId });
+
+  if (room.players.length < 2) {
+    console.log("⚠️ Move ignored: waiting for second player");
+    return;
+  }
+  
   const idx = room.players.findIndex(p => p.id === playerId);
   room.players[idx].move = move;
 
