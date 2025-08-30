@@ -20,7 +20,7 @@ const port = process.env.PORT || 3000;
 const start = async () => {
     try{
     await connectDB(process.env.MONGO_URI)
-    console.log('✅ Connected to MongoDB...');
+    console.log('✅ Connected to MongoDB....');
     server.listen(port, () => console.log(`Server is listening on port ${port}...`));
     }catch(e){
         console.error('MongoDB connection error:', e);
